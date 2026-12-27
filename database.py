@@ -1,4 +1,4 @@
-import os
+﻿import os
 import sqlite3
 import hashlib
 import hmac
@@ -11,47 +11,62 @@ LOCAL_DB = BASE_DIR / "soulsync.db"
 def get_db():
     url = os.getenv("TURSO_DATABASE_URL", "").strip()
     token = os.getenv("TURSO_AUTH_TOKEN", "").strip()
-    if url and token:
+
+    try:
+        import streamlit as st
+        if not url:
+            url = str(st.secrets.get("TURSO_DATABASE_URL", "")).strip()
+        if not token:
+            token = str(st.secrets.get("TURSO_AUTH_TOKEN", "")).strip()
+    except Exception:
+        pass
+
+    if url or token:
+        if not url or not token:
+            raise RuntimeError("Turso URL or authentication token is missing.")
         try:
             import libsql
         except ImportError as exc:
-            raise RuntimeError("Install the 'libsql' package to use Turso.") from exc
+            raise RuntimeError("Install libsql-py to use Turso.") from exc
         return libsql.connect(database=url, auth_token=token)
+
     return sqlite3.connect(str(LOCAL_DB), check_same_thread=False)
 
 def setup_database():
     conn = get_db()
-    cur = conn.cursor()
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            username TEXT UNIQUE NOT NULL,
-            password TEXT NOT NULL
-        )
-    """)
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS entries (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            username TEXT NOT NULL,
-            entry_type TEXT NOT NULL,
-            content TEXT NOT NULL,
-            result TEXT DEFAULT '',
-            created_at TEXT NOT NULL
-        )
-    """)
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS user_settings (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            username TEXT NOT NULL UNIQUE,
-            theme TEXT DEFAULT 'dark',
-            notifications INTEGER DEFAULT 1,
-            created_at TEXT DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
-    cur.execute("CREATE INDEX IF NOT EXISTS idx_entries_username ON entries(username)")
-    cur.execute("CREATE INDEX IF NOT EXISTS idx_entries_entry_type ON entries(entry_type)")
-    conn.commit()
-    conn.close()
+    try:
+        cur = conn.cursor()
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT UNIQUE NOT NULL,
+                password TEXT NOT NULL
+            )
+        """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS entries (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL,
+                entry_type TEXT NOT NULL,
+                content TEXT NOT NULL,
+                result TEXT DEFAULT '',
+                created_at TEXT NOT NULL
+            )
+        """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS user_settings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL UNIQUE,
+                theme TEXT DEFAULT 'dark',
+                notifications INTEGER DEFAULT 1,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_entries_username ON entries(username)")
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_entries_entry_type ON entries(entry_type)")
+        conn.commit()
+    finally:
+        conn.close()
 
 def _new_password_hash(password):
     iterations = 600_000
@@ -68,7 +83,6 @@ def _verify_password(password, stored):
                 bytes.fromhex(salt_hex), int(iterations)
             ).hex()
             return hmac.compare_digest(actual, expected), False
-        # Upgrade legacy SHA-256 hashes from the previous app.
         legacy = hashlib.sha256(password.encode("utf-8")).hexdigest()
         return hmac.compare_digest(legacy, stored), True
     except (ValueError, TypeError):
@@ -133,8 +147,7 @@ def save_entry(username, entry_type, content, result=""):
 def get_entries(username, entry_type=None, limit=None):
     conn = get_db()
     try:
-        sql = """SELECT content,result,created_at FROM entries
-                 WHERE username=?"""
+        sql = """SELECT content,result,created_at FROM entries WHERE username=?"""
         params = [username]
         if entry_type:
             sql += " AND entry_type=?"
