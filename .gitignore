@@ -1,0 +1,19 @@
+__pycache__/
+*.py[cod]
+soulsync.db
+soulsync.db-*
+*.db
+backups/
+.streamlit/secrets.toml
+.env
+models/*.pkl
+models/*.json
+
+# SoulSync privacy protection
+*.db
+*.sqlite
+*.sqlite3
+.env
+.streamlit/secrets.toml
+__pycache__/
+*.pyc
