@@ -1,4 +1,4 @@
-import os
+﻿import os
 import streamlit as st
 from database import (
     setup_database, register_user, login_user, save_entry, get_entries,
@@ -14,17 +14,51 @@ def get_secret(name, default=""):
     except Exception:
         return os.getenv(name, default)
 
-def analyze_emotion(text):
-    space_id = get_secret("HF_SPACE_ID")
-    if not space_id:
-        raise RuntimeError("AI service is not configured yet. Add HF_SPACE_ID in app secrets.")
-    from gradio_client import Client
-    client = Client(space_id)
-    result = client.predict(text.strip(), api_name="/analyze_emotion")
-    if isinstance(result, dict):
-        return result.get("detected_emotions", [])
-    raise RuntimeError("AI service returned an unexpected response.")
+@st.cache_resource
+def load_emotion_model():
+    import json
+    import joblib
 
+    model_dir = os.path.join(os.path.dirname(__file__), "models")
+
+    classifier = joblib.load(os.path.join(model_dir, "emotion_classifier.pkl"))
+    vectorizer = joblib.load(os.path.join(model_dir, "tfidf_vectorizer.pkl"))
+    labels = joblib.load(os.path.join(model_dir, "emotion_labels.pkl"))
+
+    with open(os.path.join(model_dir, "class_thresholds.json"), "r", encoding="utf-8") as f:
+        thresholds = json.load(f)
+
+    return classifier, vectorizer, labels, thresholds
+
+
+def analyze_emotion(text):
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("Please enter some text.")
+
+    classifier, vectorizer, labels, thresholds = load_emotion_model()
+
+    probabilities = classifier.predict_proba(
+        vectorizer.transform([text.strip()])
+    )[0]
+
+    detected = []
+
+    for label, probability in zip(labels, probabilities):
+        label = str(label)
+        threshold = float(thresholds.get(label, 0.20))
+        score = float(probability)
+
+        if score >= threshold:
+            detected.append({
+                "emotion": label,
+                "confidence": round(score, 4),
+                "threshold": threshold,
+                "detected": True
+            })
+
+    detected.sort(key=lambda item: item["confidence"], reverse=True)
+
+    return {"detected_emotions": detected}
 EMOTION_SUPPORT = {
     "sadness": ["Give yourself permission to feel what you are feeling.", "Talk to someone you trust instead of isolating yourself.", "Try a short walk or a small activity you usually enjoy."],
     "grief": ["Don't rush yourself to feel better.", "Share memories with someone you trust if that feels helpful.", "Take care of basic needs like food, water and rest."],
