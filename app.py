@@ -58,7 +58,7 @@ def analyze_emotion(text):
 
     detected.sort(key=lambda item: item["confidence"], reverse=True)
 
-    return {"detected_emotions": detected}
+    return detected
 EMOTION_SUPPORT = {
     "sadness": ["Give yourself permission to feel what you are feeling.", "Talk to someone you trust instead of isolating yourself.", "Try a short walk or a small activity you usually enjoy."],
     "grief": ["Don't rush yourself to feel better.", "Share memories with someone you trust if that feels helpful.", "Take care of basic needs like food, water and rest."],
@@ -240,3 +240,4 @@ elif page == "Insights":
 
 st.divider()
 st.caption("SoulSync 2.0 | Experimental emotional wellness tool. Not a substitute for professional mental-health care.")
+
